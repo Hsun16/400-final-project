@@ -142,21 +142,6 @@ def fetch_clean(conn, sector_id: str, start: str, end: str | None) -> list[dict]
         return [dict(r) for r in cur.fetchall()]
 
 
-def raw_units_in_scope(conn, sector_id: str, start: str, end: str | None) -> dict[str, set]:
-    """Distinct non-null unit strings per metric, for the unit check in validate."""
-    units = {}
-    with conn.cursor() as cur:
-        for m in METRICS:
-            cur.execute(
-                f"SELECT DISTINCT {m}_units FROM raw_retail_sales "
-                "WHERE sectorid = %s AND period >= %s AND (%s::text IS NULL OR period <= %s) "
-                f"AND {m}_units IS NOT NULL",
-                (sector_id, start, end, end),
-            )
-            units[m] = {row[0] for row in cur.fetchall()}
-    return units
-
-
 # ---------- run log ----------
 
 RUN_UPSERT = """

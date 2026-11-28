@@ -1,14 +1,8 @@
 """Turn raw API rows (all text) into rows of the agreed clean table.
 
-Steps, in order:
-  1. keep only the requested sector (RES)
-  2. keep only the 50 states + DC (drop US total and census-division aggregates)
-  3. keep only months inside [start, end]
-  4. de-duplicate on (period, state_id, sector_id), keeping the most recently retrieved row
-  5. convert text -> numbers and API units -> unified units, using each row's *-units field
-
-Missing values stay None (NULL in Postgres). Nothing is ever filled with 0.
-Pure Python with no database access, so it is easy to unit test.
+Keeps RES rows for the 50 states + DC inside [start, end], drops duplicates (newest
+retrieval wins), and converts text to numbers in unified units. Missing values stay
+None (NULL in Postgres); nothing is filled with 0.
 """
 
 from __future__ import annotations
@@ -19,8 +13,8 @@ from decimal import Decimal, InvalidOperation
 from pipeline.config import EXPECTED_UNITS, STATES_AND_DC, UNIT_FACTORS
 from pipeline.periods import check_period
 
-# Strings EIA (and spreadsheets in general) use for "no value". Treated as NULL.
-NULL_MARKERS = {"", "NA", "N/A", "(NA)", "--", "-", "W", "*", "NM"}
+# EIA sends JSON null for missing values; also treat these strings as missing.
+NULL_MARKERS = {"", "NA"}
 
 
 class UnitError(ValueError):
@@ -40,7 +34,7 @@ def to_decimal(value) -> Decimal | None:
 
 
 def convert(value, units: str | None, metric: str) -> Decimal | None:
-    """Parse one metric and convert it to the clean unit (see config.UNIT_FACTORS)."""
+    """Parse one metric and convert it to the clean unit. Fails on an unexpected unit."""
     number = to_decimal(value)
     if number is None:
         return None

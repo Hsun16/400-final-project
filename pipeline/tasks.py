@@ -1,8 +1,6 @@
-"""One function per DAG task. The DAG file only wires these together, so the same
-steps can also run without Airflow (see pipeline/run.py) and be tested directly.
+"""One function per DAG task, so the steps can also run without Airflow (pipeline/run.py).
 
-Each task returns a small JSON-serialisable dict; Airflow stores it as an XCom and
-log_metrics collects them into pipeline_runs.
+Each task returns a small dict (stored by Airflow as an XCom); log_metrics collects them.
 """
 
 from __future__ import annotations
@@ -13,7 +11,7 @@ from datetime import datetime, timezone
 
 from pipeline import db
 from pipeline.clean import clean_rows
-from pipeline.config import Settings, api_key
+from pipeline.config import SECTOR_ID, Settings, api_key
 from pipeline.extract import fetch_rows, incremental_start, now_utc, save_raw_file
 from pipeline.validate import ValidationError, validate_records
 
@@ -24,14 +22,14 @@ def extract(settings: Settings, run_id: str) -> dict:
     t0 = time.monotonic()
     with db.connect(settings.db_url) as conn:
         db.ensure_schema(conn)
-        latest = db.latest_raw_period(conn, settings.sector_id)
+        latest = db.latest_raw_period(conn, SECTOR_ID)
     start = incremental_start(latest, settings.start_period, settings.lookback_months)
     if settings.end_period and start > settings.end_period:
         start = settings.end_period
     print(f"Latest stored month: {latest}. Requesting {start} .. {settings.end_period or 'latest'}")
 
     retrieved_at = now_utc()
-    rows = fetch_rows(api_key(), start, settings.end_period, settings.sector_id)
+    rows = fetch_rows(api_key(), start, settings.end_period, SECTOR_ID)
     end = settings.end_period or max((r["period"] for r in rows), default=start)
     path = save_raw_file(
         rows, settings.raw_dir, run_id,
@@ -63,8 +61,8 @@ def clean(settings: Settings) -> dict:
     """Rebuild the clean rows for the whole scope from raw (cheap: ~6.7k rows), then upsert."""
     t0 = time.monotonic()
     with db.connect(settings.db_url) as conn:
-        raw = db.fetch_raw(conn, settings.sector_id, settings.start_period, settings.end_period)
-        result = clean_rows(raw, settings.start_period, settings.end_period, settings.sector_id)
+        raw = db.fetch_raw(conn, SECTOR_ID, settings.start_period, settings.end_period)
+        result = clean_rows(raw, settings.start_period, settings.end_period, SECTOR_ID)
         upserted = db.upsert_clean(conn, result.records)
     summary = {**result.summary(), "rows_clean_upserted": upserted}
     print(f"clean_retail_sales: {summary}")
@@ -75,10 +73,9 @@ def validate(settings: Settings) -> dict:
     """Raises ValidationError (with the report attached) if any check fails."""
     t0 = time.monotonic()
     with db.connect(settings.db_url) as conn:
-        records = db.fetch_clean(conn, settings.sector_id, settings.start_period, settings.end_period)
-        units = db.raw_units_in_scope(conn, settings.sector_id, settings.start_period, settings.end_period)
+        records = db.fetch_clean(conn, SECTOR_ID, settings.start_period, settings.end_period)
     end = settings.end_period or max((r["period"] for r in records), default=settings.start_period)
-    report = validate_records(records, settings.start_period, end, units)
+    report = validate_records(records, settings.start_period, end)
     report["seconds"] = round(time.monotonic() - t0, 2)
     for line in report["errors"]:
         print("ERROR  ", line)
@@ -122,5 +119,3 @@ def log_metrics(settings: Settings, run_id: str, dag_id: str, started_at: dateti
     print(f"pipeline_runs: {run['status']} (failed_task={failed}, {run['duration_seconds']}s)")
     return run
 
-
-__all__ = ["extract", "load_raw", "clean", "validate", "log_metrics", "ValidationError"]

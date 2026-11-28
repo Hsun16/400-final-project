@@ -68,12 +68,12 @@ def test_duplicates_keep_most_recent_retrieval():
 
 
 def test_missing_values_stay_none_not_zero():
-    rows = [raw(sales=None, revenue=None, customers=None),              # JSON null
-            raw(period="2024-02", price="NA", sales="", revenue="--")]  # text markers
+    rows = [raw(sales=None, revenue=None, customers=None),  # JSON null
+            raw(period="2024-02", price="NA", sales="")]    # text markers
     a, b = clean_rows(rows, "2015-01", "2025-12").records
     assert a["sales_kwh"] is None and a["revenue_usd"] is None and a["customers"] is None
     assert a["price_cents_per_kwh"] == Decimal("15.5")
-    assert b["price_cents_per_kwh"] is None and b["sales_kwh"] is None and b["revenue_usd"] is None
+    assert b["price_cents_per_kwh"] is None and b["sales_kwh"] is None
 
 
 def test_zero_is_kept_as_zero():

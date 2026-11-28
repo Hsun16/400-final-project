@@ -19,6 +19,8 @@ STATES_AND_DC = frozenset(
 )
 assert len(STATES_AND_DC) == 51
 
+SECTOR_ID = "RES"  # residential only, per the team's agreed scope
+
 # Units exactly as the API reports them in the `<metric>-units` fields
 # (confirmed against a live response on 2026-11-28), and the factor that
 # converts each one to the unit used in clean_retail_sales.
@@ -42,7 +44,6 @@ class Settings:
     start_period: str      # first month in scope, YYYY-MM
     end_period: str | None  # last month in scope; None = latest EIA has published
     lookback_months: int   # incremental pulls re-fetch this many months (EIA revises recent data)
-    sector_id: str
     raw_dir: str           # where extract saves the untouched API response
 
 
@@ -53,7 +54,6 @@ def load_settings() -> Settings:
         start_period=os.environ.get("START_PERIOD", "2015-01").strip(),
         end_period=end or None,
         lookback_months=int(os.environ.get("LOOKBACK_MONTHS", "3")),
-        sector_id=os.environ.get("SECTOR_ID", "RES").strip(),
         raw_dir=os.environ.get("RAW_DIR", "data/raw"),
     )
 
