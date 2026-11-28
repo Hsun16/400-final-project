@@ -48,10 +48,10 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or D
 
 5. Check the result:
    ```bash
-   docker compose exec postgres psql -U eia -d eia -c "SELECT count(*) FROM clean_retail_sales;"   # 6732
-   docker compose exec postgres psql -U eia -d eia -c "SELECT run_id, status, duration_seconds, rows_extracted, rows_clean_total, missing_months FROM pipeline_runs ORDER BY logged_at DESC LIMIT 5;"
+   docker compose exec postgres psql -U eia -d eia -P pager=off -c "SELECT count(*) FROM clean_retail_sales;"   # 6732
+   docker compose exec postgres psql -U eia -d eia -P pager=off -c "SELECT run_id, status, duration_seconds, rows_extracted, rows_clean_total, missing_months FROM pipeline_runs ORDER BY logged_at DESC LIMIT 5;"
    ```
-   You can also connect from your laptop (pandas, DBeaver, psql) at `postgresql://eia:eia@localhost:5432/eia`.
+   You can also connect from your laptop (pandas, DBeaver, psql) at `postgresql://eia:eia@localhost:5432/eia`. If you changed `POSTGRES_HOST_PORT` in `.env`, use that port instead of 5432.
 
 Stop everything with `docker compose down`. Data stays in a Docker volume. To wipe the database and start over, use `docker compose down -v`.
 
@@ -136,7 +136,8 @@ src/                       earlier SQLite scripts (see below)
 - `required variable EIA_API_KEY is missing`: you haven't created `.env` yet (step 2).
 - `failed to connect to the docker API`: Docker Desktop isn't running. Open it and wait until it says Engine running.
 - `API_KEY_INVALID` in the extract log: the key in `.env` is wrong or still the placeholder. Fix it and run `docker compose up -d` again.
-- Port 5432 or 8080 already in use: change `POSTGRES_HOST_PORT` in `.env`, or the `ports` line in `docker-compose.yml` for 8080.
+- Port 5432 or 8080 already in use (`bind: address already in use`): change `POSTGRES_HOST_PORT` in `.env`, or the `ports` line in `docker-compose.yml` for 8080. Port 5432 is usually taken by a Postgres already installed on your laptop. Set `POSTGRES_HOST_PORT=5433`, run `docker compose up -d` again, and use port 5433 when you connect from your laptop.
+- psql output ends with `(END)` and does not return to the prompt: that is the pager. Press `q`. The commands in step 5 use `-P pager=off` to avoid it.
 - Task logs: click the task in the Airflow UI, or run `docker compose logs airflow`.
 
 ## Earlier SQLite scripts
