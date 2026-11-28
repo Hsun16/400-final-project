@@ -16,7 +16,7 @@ Annual average prices are weighted: total revenue / total sales for the year, no
 extract -> load_raw -> clean -> validate -> log_metrics
 ```
 
-Everything runs in Docker: Airflow 3.3.2 (Python 3.12) and PostgreSQL 16.4.
+Everything runs in Docker: Airflow 3.3.2 (Python 3.12), PostgreSQL 16.4, and an R Shiny app for exploring the results.
 
 ## Quick start
 
@@ -34,11 +34,11 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or D
    Open `.env` and replace `your-eia-api-key` with your key. `.env` is gitignored, so it never gets committed.
    On Linux, also set `AIRFLOW_UID` to the output of `id -u`.
 
-3. Start Airflow and Postgres (make sure Docker Desktop is running first):
+3. Start Airflow, Postgres and the Shiny app (make sure Docker Desktop is running first):
    ```bash
    docker compose up -d
    ```
-   The first start downloads the images and takes a few minutes. Airflow is ready when http://localhost:8080 opens. There is no login in this local setup.
+   The first start downloads the images and builds the Shiny image (it installs R packages), so it takes several minutes. Later starts take seconds. Airflow is ready when http://localhost:8080 opens. There is no login in this local setup.
 
 4. Run the pipeline. The DAG `eia_retail_sales` is switched on, and Airflow usually starts a first run within a minute. To start one yourself, click Trigger in the UI or run:
    ```bash
@@ -53,6 +53,8 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or D
    ```
    You can also connect from your laptop (pandas, DBeaver, psql) at `postgresql://eia:eia@localhost:5432/eia`. If you changed `POSTGRES_HOST_PORT` in `.env`, use that port instead of 5432.
 
+6. Open the Shiny app at http://localhost:3838 to explore the data (see "Shiny app" below).
+
 Stop everything with `docker compose down`. Data stays in a Docker volume. To wipe the database and start over, use `docker compose down -v`.
 
 ## Running without the API (data snapshot)
@@ -66,6 +68,15 @@ docker compose exec airflow python -m pipeline.run --raw-file /opt/airflow/data/
 ```
 
 This runs load_raw, clean and validate on the saved file, skips the API call, and logs a `manual__...` row in `pipeline_runs`. The result is the same 6,732-row `clean_retail_sales` table. Without a valid key, the scheduled Airflow run will fail at `extract`; that is expected and doesn't affect the tables built from the snapshot.
+
+## Shiny app
+
+`shiny/app.R` is an interactive page on top of `clean_retail_sales`: pick up to 8 states and a year range, and see residential prices as a monthly line chart or as annual averages, plus a table of each state's change in annual average price over the selected years. Annual averages use total revenue / total sales for the year, the same method as EIA. A year with missing months (Alaska 2016) shows as a gap or n/a.
+
+- It runs as the `shiny` service in `docker-compose.yml`, at http://localhost:3838 (change `SHINY_HOST_PORT` in `.env` if the port is taken).
+- It reads the database when you open the page. If it says "No data yet", run the pipeline (Quick start step 4) and reload.
+- The code in `shiny/` is mounted into the container. After editing it, run `docker compose restart shiny` and reload the page.
+- The image is built from `shiny/Dockerfile` (R 4.5.1 from `rocker/r-ver`, packages from a dated Posit Package Manager snapshot). If you add an R package there, rebuild with `docker compose build shiny`.
 
 ## How the pipeline works
 
@@ -136,11 +147,12 @@ dags/eia_retail_sales.py   Airflow DAG (only wires the tasks together)
 pipeline/                  extract, db, clean, validate, tasks, run
 sql/schema.sql             table definitions
 tests/                     pytest tests
-docker-compose.yml         Airflow + Postgres
+docker-compose.yml         Airflow + Postgres + Shiny
 docker/postgres-init/      creates the eia database on first start
 .env.example               settings template, copy to .env
 requirements.txt           pinned packages for running tests locally
 data/snapshot/             raw API response for 2015-01..2025-12, for running without the API
+shiny/                     R Shiny app (app.R, db.R) and its Dockerfile
 src/                       earlier SQLite scripts (see below)
 ```
 
@@ -152,6 +164,7 @@ src/                       earlier SQLite scripts (see below)
 - Port 5432 or 8080 already in use (`bind: address already in use`): change `POSTGRES_HOST_PORT` in `.env`, or the `ports` line in `docker-compose.yml` for 8080. Port 5432 is usually taken by a Postgres already installed on your laptop. Set `POSTGRES_HOST_PORT=5433`, run `docker compose up -d` again, and use port 5433 when you connect from your laptop.
 - psql output ends with `(END)` and does not return to the prompt: that is the pager. Press `q`. The commands in step 5 use `-P pager=off` to avoid it.
 - Task logs: click the task in the Airflow UI, or run `docker compose logs airflow`.
+- Shiny page doesn't open or shows an error: run `docker compose logs shiny`. If the page says "No data yet", the pipeline hasn't loaded the table; run it and reload.
 
 ## Earlier SQLite scripts
 
