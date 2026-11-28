@@ -55,6 +55,18 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or D
 
 Stop everything with `docker compose down`. Data stays in a Docker volume. To wipe the database and start over, use `docker compose down -v`.
 
+## Running without the API (data snapshot)
+
+`data/snapshot/retail_sales_RES_2015-01_2025-12.json` is a copy of the raw API response for the full scope (8,184 records: 50 states + DC plus the US and census-division totals, residential, 2015-01 to 2025-12), pulled on 2026-11-28. It is there so the project still runs if the EIA API changes, goes down, or you don't have a key.
+
+To build the database from the snapshot instead of the API, start the stack (Quick start steps 2 and 3; the placeholder key in `.env` is fine) and run:
+
+```bash
+docker compose exec airflow python -m pipeline.run --raw-file /opt/airflow/data/snapshot/retail_sales_RES_2015-01_2025-12.json
+```
+
+This runs load_raw, clean and validate on the saved file, skips the API call, and logs a `manual__...` row in `pipeline_runs`. The result is the same 6,732-row `clean_retail_sales` table. Without a valid key, the scheduled Airflow run will fail at `extract`; that is expected and doesn't affect the tables built from the snapshot.
+
 ## How the pipeline works
 
 | Task | What it does | Code |
@@ -128,6 +140,7 @@ docker-compose.yml         Airflow + Postgres
 docker/postgres-init/      creates the eia database on first start
 .env.example               settings template, copy to .env
 requirements.txt           pinned packages for running tests locally
+data/snapshot/             raw API response for 2015-01..2025-12, for running without the API
 src/                       earlier SQLite scripts (see below)
 ```
 

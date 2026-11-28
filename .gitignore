@@ -1,5 +1,7 @@
 credentials.yml
-data/
+# Local data (API responses, etc.) is not committed, except the snapshot in data/snapshot/
+data/*
+!data/snapshot/
 outline.md
 CLAUDE.md
 *.DS_Store
