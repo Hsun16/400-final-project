@@ -1,8 +1,16 @@
-# What will heating and electricity cost this winter?
+# How have residential electricity prices changed across U.S. states, 2015-2025?
 
 A data pipeline on the [EIA Open Data API](https://www.eia.gov/opendata/) for analyzing residential electricity prices by state.
 
 Scope of the analysis table: route `electricity/retail-sales`, residential sector (`RES`), 50 states + DC, monthly, 2015-01 to 2025-12. That is 51 x 132 = 6,732 rows.
+
+Research questions:
+
+1. Which states had the highest and lowest residential electricity prices in 2025?
+2. Which states saw the largest price increases from 2015 to 2025?
+3. Do residential prices and usage per customer follow a seasonal pattern?
+
+Annual average prices are weighted: total revenue / total sales for the year, not the mean of the 12 monthly prices.
 
 ```
 extract -> load_raw -> clean -> validate -> log_metrics
