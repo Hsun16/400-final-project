@@ -1,0 +1,21 @@
+# Only needed to run the tests or `python -m pipeline.run` on your laptop.
+# Airflow itself runs in Docker (apache/airflow:3.3.2-python3.12), which already contains
+# requests and psycopg2.
+#
+# Every package is pinned, including the ones pulled in indirectly, so a fresh install
+# in five years gets exactly these versions. Works on Python 3.12-3.14.
+#
+# Direct dependencies
+requests==2.34.2
+psycopg2-binary==2.9.13
+pytest==8.4.2
+# Pulled in by requests
+urllib3==2.7.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.20
+# Pulled in by pytest
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+pygments==2.21.0

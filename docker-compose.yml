@@ -1,0 +1,63 @@
+# One command starts everything:   docker compose up -d
+# Airflow UI: http://localhost:8080   (no login in this local setup)
+#
+# Services
+#   postgres  PostgreSQL 16. Two databases: `airflow` (Airflow's own metadata) and
+#             `eia` (our pipeline tables). Data survives restarts in the `pgdata` volume.
+#   airflow   Airflow 3 in "standalone" mode (scheduler + API server + DAG processor
+#             in one container), using the official image as-is. Our code is mounted in.
+#
+# Images are pinned by version tag (for humans) AND sha256 digest (exact bytes), so the
+# project pulls identical images years from now even if a tag is ever re-published.
+
+services:
+  postgres:
+    image: postgres:16.4@sha256:e62fbf9d3e2b49816a32c400ed2dba83e3b361e6833e624024309c35d334b412
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-eia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eia}
+      POSTGRES_DB: airflow
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro  # creates the `eia` database on first start
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"  # so you can connect from your laptop (psql, pandas, DBeaver)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-eia} -d airflow"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  airflow:
+    image: apache/airflow:3.3.2-python3.12@sha256:9df9c8be4096b9cc626bd7cb1f2b8c712eef66c59c615f8c7e6200871ca10bd1
+    command: standalone
+    depends_on:
+      postgres:
+        condition: service_healthy
+    user: "${AIRFLOW_UID:-50000}:0"
+    environment:
+      # --- Airflow itself ---
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-eia}:${POSTGRES_PASSWORD:-eia}@postgres:5432/airflow
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"  # local only: skip the login page
+      PYTHONPATH: /opt/airflow  # lets the DAG `import pipeline`
+      # --- our pipeline (see .env.example) ---
+      EIA_API_KEY: ${EIA_API_KEY:?Set EIA_API_KEY in .env (copy .env.example to .env first)}
+      DATA_DB_URL: postgresql://${POSTGRES_USER:-eia}:${POSTGRES_PASSWORD:-eia}@postgres:5432/eia
+      START_PERIOD: ${START_PERIOD:-2015-01}
+      END_PERIOD: ${END_PERIOD-2025-12}
+      LOOKBACK_MONTHS: ${LOOKBACK_MONTHS:-3}
+      RAW_DIR: /opt/airflow/data/raw
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./pipeline:/opt/airflow/pipeline
+      - ./sql:/opt/airflow/sql
+      - ./data:/opt/airflow/data  # raw API responses are saved to ./data/raw
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  pgdata:

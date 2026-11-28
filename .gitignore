@@ -4,3 +4,12 @@ outline.md
 CLAUDE.md
 *.DS_Store
 *__pycache__*
+# Secrets and local environments (never commit)
+.env
+.venv/
+.pytest_cache/
+logs/
+
+# Editor / OS files
+.Rhistory
+.Rproj.user/
