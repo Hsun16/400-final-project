@@ -10,6 +10,7 @@ CLAUDE.md
 .env
 .venv/
 .pytest_cache/
+.ipynb_checkpoints/
 logs/
 
 # Editor / OS files
