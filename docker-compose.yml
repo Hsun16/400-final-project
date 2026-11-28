@@ -6,6 +6,8 @@
 #             `eia` (our pipeline tables). Data survives restarts in the `pgdata` volume.
 #   airflow   Airflow 3 in "standalone" mode (scheduler + API server + DAG processor
 #             in one container), using the official image as-is. Our code is mounted in.
+#   shiny     R Shiny app (shiny/app.R) that reads the clean table from `eia`.
+#             http://localhost:3838. Its image is built from shiny/Dockerfile on first start.
 #
 # Images are pinned by version tag (for humans) AND sha256 digest (exact bytes), so the
 # project pulls identical images years from now even if a tag is ever re-published.
@@ -57,6 +59,27 @@ services:
       - ./data:/opt/airflow/data  # raw API responses are saved to ./data/raw
     ports:
       - "8080:8080"
+    restart: unless-stopped
+
+  shiny:
+    build: ./shiny
+    image: eia-shiny:local
+    # Forced to amd64 so R packages install as prebuilt binaries from Posit Package
+    # Manager. On Apple Silicon Docker Desktop runs it through Rosetta.
+    platform: linux/amd64
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: eia
+      PGUSER: ${POSTGRES_USER:-eia}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-eia}
+    volumes:
+      - ./shiny:/app:ro  # app code; after editing it, run `docker compose restart shiny`
+    ports:
+      - "${SHINY_HOST_PORT:-3838}:3838"
     restart: unless-stopped
 
 volumes:
