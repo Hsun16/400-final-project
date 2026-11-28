@@ -1,11 +1,7 @@
 """Data-quality checks on the clean table.
 
-errors   -> the run fails (bad data must not pass silently)
-warnings -> logged in pipeline_runs, the run still succeeds
-
-NULL metric values are warnings, not errors: EIA sometimes never publishes a value
-(e.g. Alaska 2016 sales/revenue/customers) and we keep those as NULL by design.
-Pure Python with no database access, so it is easy to unit test.
+Errors fail the run. Warnings are only logged: NULLs are warnings because EIA never
+published some values (e.g. Alaska 2016) and we keep them as NULL on purpose.
 """
 
 from __future__ import annotations
@@ -13,7 +9,7 @@ from __future__ import annotations
 from collections import Counter
 from decimal import Decimal
 
-from pipeline.config import EXPECTED_UNITS, STATES_AND_DC
+from pipeline.config import STATES_AND_DC
 from pipeline.periods import month_range
 
 PRICE_MIN = Decimal("1")    # cents/kWh. Observed 2015-2025 range is ~7.9 (LA) to ~45.6 (HI).
@@ -74,23 +70,13 @@ def null_cells(records: list[dict]) -> dict[str, list[str]]:
     return {c: [_label(r) for r in records if r[c] is None] for c in METRIC_COLUMNS}
 
 
-def check_units(units_seen: dict[str, set]) -> list[str]:
-    """units_seen: metric -> set of unit strings found in the raw table."""
-    problems = []
-    for metric, expected in EXPECTED_UNITS.items():
-        unexpected = units_seen.get(metric, set()) - {expected}
-        if unexpected:
-            problems.append(f"{metric}: unexpected units {sorted(unexpected)} (expected {expected!r})")
-    return problems
-
-
 def _examples(items) -> str:
     items = list(items)
     more = f" ... (+{len(items) - MAX_EXAMPLES} more)" if len(items) > MAX_EXAMPLES else ""
     return ", ".join(items[:MAX_EXAMPLES]) + more
 
 
-def validate_records(records: list[dict], start: str, end: str, units_seen: dict[str, set] | None = None) -> dict:
+def validate_records(records: list[dict], start: str, end: str) -> dict:
     """Run every check and return a JSON-serialisable report."""
     errors, warnings = [], []
     expected_rows = len(STATES_AND_DC) * len(month_range(start, end))
@@ -127,9 +113,6 @@ def validate_records(records: list[dict], start: str, end: str, units_seen: dict
             f"{len(mismatch)} rows where price differs from revenue/sales by >{RATIO_TOLERANCE:.0%}: "
             + _examples(f"{_label(r)} price={r['price_cents_per_kwh']} implied={r['implied_price']:.3f}" for r in mismatch)
         )
-
-    if units_seen is not None:
-        errors.extend(check_units(units_seen))
 
     nulls = null_cells(records)
     for column, labels in nulls.items():

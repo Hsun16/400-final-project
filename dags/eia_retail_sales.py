@@ -1,20 +1,13 @@
-"""Airflow DAG: EIA residential electricity retail sales, 50 states + DC, monthly.
+"""EIA residential electricity retail sales, 50 states + DC, monthly.
 
     extract -> load_raw -> clean -> validate -> log_metrics
 
-- Runs monthly on the 28th (EIA's Electric Power Monthly usually comes out in the
-  last week of the month). Trigger it by hand for the first backfill.
-- extract pulls only (latest stored month - LOOKBACK_MONTHS) onward; upserts make re-runs safe.
-- Each task retries 3 times with exponential backoff.
-- log_metrics always runs (trigger_rule="all_done"), writes the run to pipeline_runs,
-  then fails itself if anything upstream failed, so the DAG run shows as failed.
-
-All the logic lives in pipeline/tasks.py; this file only wires it together.
+Runs on the 28th of each month. log_metrics always runs and records the run in
+pipeline_runs, even when an earlier task failed. The task logic is in pipeline/tasks.py.
 """
 
 from __future__ import annotations
 
-import logging
 from datetime import timedelta
 
 import pendulum
@@ -24,22 +17,12 @@ from pipeline import tasks
 from pipeline.config import load_settings
 from pipeline.validate import ValidationError
 
-log = logging.getLogger(__name__)
-
-
-def notify_failure(context) -> None:
-    # Runs once a task has used up all its retries. Hook email/Slack in here if you want alerts.
-    ti = context["task_instance"]
-    log.error("Task %s failed for run %s: %s", ti.task_id, context["run_id"], context.get("exception"))
-
-
 default_args = {
     "retries": 3,
     "retry_delay": timedelta(minutes=2),
     "retry_exponential_backoff": True,
     "max_retry_delay": timedelta(minutes=20),
     "execution_timeout": timedelta(minutes=30),
-    "on_failure_callback": notify_failure,
 }
 
 

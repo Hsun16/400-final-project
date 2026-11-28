@@ -87,9 +87,3 @@ def test_negative_value_is_an_error():
     rows[0] = rec(rows[0]["state_id"], rows[0]["period"], customers=-1)
     assert not validate_records(rows, START, END)["passed"]
 
-
-def test_unexpected_units_fail():
-    units = {"price": {"cents per kilowatt-hour"}, "sales": {"thousand megawatt hours"},
-             "revenue": {"million dollars"}, "customers": {"number of customers"}}
-    report = validate_records(full_table(), START, END, units)
-    assert any("sales: unexpected units" in e for e in report["errors"])

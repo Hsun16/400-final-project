@@ -1,19 +1,13 @@
 """Pull monthly residential retail sales from the EIA API v2.
 
-- Pagination: EIA returns at most 5,000 rows per request, so we page with `offset`
-  until we have read `response.total` rows, and fail if the counts don't match.
-- Retries: HTTP 429 / 5xx and connection errors are retried with exponential backoff
-  (on top of Airflow's own task retries).
-- Incremental: EIA v2 has no "last updated" field, so we pull by period:
-  start = (latest month already stored) - LOOKBACK_MONTHS. Re-pulled months are
-  overwritten by the upsert in load_raw, which picks up EIA's revisions.
-- The API key goes in the URL (EIA ignores headers) and is redacted from every error.
+EIA returns at most 5,000 rows per request, so we page with `offset` until we have
+`response.total` rows. The API key has to go in the URL (EIA ignores headers), so it
+is masked in every error message.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import re
 import time
 from datetime import datetime, timezone
@@ -25,7 +19,7 @@ from urllib3.util.retry import Retry
 
 from pipeline.periods import add_months
 
-BASE_URL = os.environ.get("EIA_API_BASE_URL", "https://api.eia.gov/v2/")  # override only for testing
+BASE_URL = "https://api.eia.gov/v2/"
 ROUTE = "electricity/retail-sales"
 PAGE_SIZE = 5000  # EIA's maximum rows per JSON response
 METRICS = ("price", "sales", "revenue", "customers")
