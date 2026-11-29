@@ -7,8 +7,8 @@
     "rows": 6732
   },
   "data_sha256": "b77062b9081b61c8ab22de81a53ff5ddea5a2166ddfd9faad069d047ab0e70a5",
-  "source_retrieved_at_min": "2026-11-28 08:53:59+00:00",
-  "source_retrieved_at_max": "2026-11-28 08:53:59+00:00",
+  "source_retrieved_at_min": "2026-11-28 23:52:38+00:00",
+  "source_retrieved_at_max": "2026-11-28 23:52:45+00:00",
   "annual_price_method": "100 * sum(revenue_usd) / sum(sales_kwh), complete 12-month state-years only",
   "seasonal_method": "state-year mean=100; average years within state, then average 51 states/DC equally",
   "price_unit": "nominal cents/kWh",

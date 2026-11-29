@@ -87,6 +87,12 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or D
    Open `.env` and replace `your-eia-api-key` with your key. `.env` is gitignored, so it never gets committed.
    On Linux, also set `AIRFLOW_UID` to the output of `id -u`.
 
+   Before step 3, check whether something on your laptop already uses port 5432:
+   ```bash
+   lsof -nP -iTCP:5432 -sTCP:LISTEN    # macOS/Linux. For windows: netstat -ano | findstr :5432
+   ```
+   If anything is listed (usually a previously installed postgres), set `POSTGRES_HOST_PORT=5433` in `.env` to avoid conflict. 
+
 3. Start Airflow, Postgres and the Shiny app (make sure Docker Desktop is running first):
    ```bash
    docker compose up -d
