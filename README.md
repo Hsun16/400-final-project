@@ -12,6 +12,59 @@ Research questions:
 
 Annual average prices are weighted: total revenue / total sales for the year, not the mean of the 12 monthly prices.
 
+## Key findings
+
+Results below come from the committed 2026-11-28 snapshot, queried through the clean PostgreSQL table in [the executed EDA notebook](notebooks/eda.ipynb). Prices are nominal cents/kWh; all annual comparisons require 12 months of valid revenue and sales.
+
+1. **2025 price differences:** Hawaii had the highest annual residential price at **40.40 cents/kWh**, followed by California at **31.35**; North Dakota was lowest at **11.82**. Hawaii's price was **3.42 times** North Dakota's, while Illinois was **17.67 cents/kWh**, the 17th highest among the 51 regions.
+2. **2015–2025 price increases:** California had the largest nominal increase (**84.5%**), followed by Maine (**77.4%**) and DC (**68.8%**). Illinois increased **41.3%** (12th largest); all 51 regions increased, with Nevada the smallest rise (**4.0%**). These are endpoint nominal price changes, not inflation-adjusted changes or measures of affordability.
+3. **Monthly patterns:** After normalizing each complete state-year to a monthly mean of 100, then averaging years within each state and giving the 51 regions equal weight, use per customer account peaks in **July (125.2)** and bottoms in **April (80.2)**. The price profile varies less, peaking in **September (103.1)** and bottoming in **January (94.1)**: **9.0 index points** versus **45.0** for monthly use. These are descriptive calendar patterns, not national sales-weighted aggregates or evidence that weather or policy caused the differences; the notebook also checks daily use to assess month-length effects.
+
+Alaska 2016 has missing metrics and is excluded wherever a complete state-year is required; nothing is zero-filled. Annual normalization removes differences in annual levels but cannot fully remove within-year trends. Customers are accounts, not people or necessarily households. Later EIA revisions may change these snapshot-based findings.
+
+## EDA notebook
+
+[notebooks/eda.ipynb](notebooks/eda.ipynb) reads `clean_retail_sales`, checks coverage and missingness, answers all three questions, and saves figures with findings beneath each chart. The analytical window stays fixed at 2015-01–2025-12 even if the operational pipeline later follows newer months. It makes a read-only database connection and does not call the EIA API.
+
+**If the clean table is already populated, no EIA key or new ingestion is needed.** Use Python 3.12–3.14 and install the pinned local dependencies:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+Open the notebook in VS Code, select `.venv` as the Python kernel, and choose **Run All**. For a fresh-kernel execution from the terminal:
+
+```bash
+python scripts/run_eda.py
+```
+
+The notebook finds the repository root from either the root directory or `notebooks/`, reads `.env`, and uses `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_HOST_PORT` to connect to database `eia` on localhost. An optional `POSTGRES_HOST` changes the host; an explicit `EDA_DB_URL` (or `DATA_DB_URL`) overrides these settings. Environment variables take precedence over `.env`, and connection credentials are never displayed. A URL containing Docker's internal host `postgres` must be changed to `localhost` when running the notebook on your laptop.
+
+**Optional: populate a new local database without an API key.** Start only PostgreSQL, then use the existing snapshot loader (with the virtual environment activated):
+
+```bash
+test -f .env || cp .env.example .env
+docker compose up -d postgres
+DATA_DB_URL=postgresql://eia:eia@localhost:5432/eia \
+  python -m pipeline.run --raw-file data/snapshot/retail_sales_RES_2015-01_2025-12.json
+```
+
+Wait for PostgreSQL to be healthy before running the loader (`docker compose ps postgres`). The example URL uses the default local credentials and port; adjust it to match `.env`, for example port 5433 if configured. The placeholder EIA key in `.env.example` is sufficient for this offline path because no Airflow/API task is started. If you already started the full stack, follow its snapshot instructions below instead of creating another database service.
+
+The notebook writes five **300-dpi PNGs** to `figures/`, ready for PPT:
+
+| Figure | Content |
+|---|---|
+| [01_price_ranking_2025.png](figures/01_price_ranking_2025.png) | Ten highest and ten lowest 2025 annual prices |
+| [02_nominal_price_growth.png](figures/02_nominal_price_growth.png) | Ten largest 2015–2025 increases, plus Illinois |
+| [03_focus_state_trends.png](figures/03_focus_state_trends.png) | Weighted annual prices for IL, CA, TX, NY and FL |
+| [04_equal_state_monthly_profiles.png](figures/04_equal_state_monthly_profiles.png) | Equal-state monthly price and use-per-account indices |
+| [05_focus_state_monthly_heatmaps.png](figures/05_focus_state_monthly_heatmaps.png) | Monthly patterns in the five focus states |
+
+`figures/eda_summary.json` provides the full 51-region rankings, annual prices, and monthly profiles for the Shiny handoff, together with the source retrieval dates, calculation definitions and an input-data fingerprint. `analysis/metrics.py` contains the tested annual and seasonal calculations; `tests/test_eda.py` checks weighted prices, incomplete years and equal-state weighting. The notebook does not change the pipeline or the Shiny app.
+
 ```
 extract -> load_raw -> clean -> validate -> log_metrics
 ```
@@ -33,6 +86,12 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or D
    ```
    Open `.env` and replace `your-eia-api-key` with your key. `.env` is gitignored, so it never gets committed.
    On Linux, also set `AIRFLOW_UID` to the output of `id -u`.
+
+   Before step 3, check whether something on your laptop already uses port 5432:
+   ```bash
+   lsof -nP -iTCP:5432 -sTCP:LISTEN    # macOS/Linux. For windows: netstat -ano | findstr :5432
+   ```
+   If anything is listed (usually a previously installed postgres), set `POSTGRES_HOST_PORT=5433` in `.env` to avoid conflict. 
 
 3. Start Airflow, Postgres and the Shiny app (make sure Docker Desktop is running first):
    ```bash
